@@ -1,0 +1,68 @@
+
+services:
+  # Base de datos PostgreSQL
+  postgres:
+    image: postgres:15
+    container_name: ped_database
+    environment:
+      POSTGRES_USER: ped_user
+      POSTGRES_PASSWORD: ped_password_2024
+      POSTGRES_DB: ped_plataforma
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./backend/database/init.sql:/docker-entrypoint-initdb.d/init.sql
+    networks:
+      - ped_network
+
+  # Backend API
+  backend:
+    build: ./backend
+    container_name: ped_backend
+    environment:
+      - NODE_ENV=development
+      - PORT=3001
+      - DATABASE_URL=postgresql://ped_user:ped_password_2024@postgres:5432/ped_plataforma
+      - AWS_REGION=us-east-1
+      - COGNITO_USER_POOL_ID=${COGNITO_USER_POOL_ID}
+      - COGNITO_CLIENT_ID=${COGNITO_CLIENT_ID}
+      - PAGOS_API_URL=http://pagos-digitales:3002
+      - AUDITORIA_API_URL=http://auditoria-social:3003
+    ports:
+      - "3001:3001"
+    depends_on:
+      - postgres
+    volumes:
+      - ./backend:/app
+      - /app/node_modules
+    networks:
+      - ped_network
+    command: npm run dev
+
+  # Frontend React
+  frontend:
+    build: ./frontend
+    container_name: ped_frontend
+    environment:
+      - VITE_API_URL=http://localhost:3001/api
+      - VITE_PAGOS_API_URL=http://pagos-digitales:3002/api/pagos  
+      - VITE_AUDITORIA_API_URL=http://auditoria-social:3003/api/auditoria  
+      - VITE_COGNITO_DOMAIN=${VITE_COGNITO_DOMAIN}
+      - VITE_COGNITO_CLIENT_ID=${VITE_COGNITO_CLIENT_ID}
+      - VITE_COGNITO_REDIRECT_URI=http://localhost:4200/auth/callback
+    ports:
+      - "4200:4200"
+    volumes:
+      - ./frontend:/app
+      - /app/node_modules
+    networks:
+      - ped_network
+    command: npm run dev
+
+volumes:
+  postgres_data:
+
+networks:
+  ped_network:
+    driver: bridge
